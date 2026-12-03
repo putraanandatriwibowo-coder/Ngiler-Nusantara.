@@ -1,1 +1,69 @@
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin — Ngiler Nusantara</title><link rel="stylesheet" href="assets/site.css"></head><body><main class="simple wide"><p><a href="index.html">← Beranda</a></p><h1>Panel admin</h1><section id="admin-login-box" class="card hidden"><h2>Masuk admin</h2><form id="admin-login"><label>Email admin</label><input type="email" name="email" required autocomplete="username"><label>Kata sandi</label><input type="password" name="password" required autocomplete="current-password"><button class="btn primary" type="submit">Masuk</button><p id="admin-message" class="message" role="status"></p></form></section><section id="admin-panel" class="hidden"><button class="btn secondary" id="admin-logout">Keluar</button><h2>Pendaftaran warung</h2><div style="overflow:auto"><table><thead><tr><th>Warung</th><th>Kota</th><th>Makanan</th><th>WhatsApp</th><th>Status</th><th>Tindakan</th></tr></thead><tbody id="admin-sellers"></tbody></table></div><h2>Daftar tunggu</h2><div style="overflow:auto"><table><thead><tr><th>Email</th><th>Kota</th><th>Waktu</th></tr></thead><tbody id="admin-waitlist"></tbody></table></div><p id="admin-message" class="message" role="status"></p></section></main><script type="module" src="assets/app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — Ngiler Nusantara</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main class="simple wide">
+  <p><a href="index.html">← Beranda</a></p>
+  <h1>Panel admin</h1>
+  <p class="card" style="margin-top:0">Di sini Anda <strong>menyetujui atau menolak</strong> warung yang mendaftar. Warung baru berstatus <em>menunggu</em> sampai Anda klik Setujui; setelah disetujui, warung tampil di beranda.</p>
+
+  <section id="admin-login-box" class="card hidden">
+    <h2>Masuk admin</h2>
+    <form id="admin-login">
+      <label>Email admin</label>
+      <input type="email" name="email" required autocomplete="username">
+      <label>Kata sandi</label>
+      <input type="password" name="password" required autocomplete="current-password">
+      <button class="btn primary" type="submit">Masuk</button>
+    </form>
+  </section>
+
+  <p id="admin-message" class="message" role="status"></p>
+
+  <section id="admin-panel" class="hidden">
+    <p>
+      <button class="btn secondary" type="button" id="admin-refresh">Muat ulang daftar</button>
+      <button class="btn secondary" type="button" id="admin-logout">Keluar</button>
+    </p>
+
+    <h2>Menunggu persetujuan Anda</h2>
+    <p id="pending-count" class="status">Memuat…</p>
+    <div id="pending-cards" class="grid"></div>
+    <p id="pending-empty" class="card hidden">Belum ada pendaftaran warung. Pemilik mendaftar lewat halaman daftar pemilik, konfirmasi email, lalu simpan profil.</p>
+
+    <h2>Semua warung terdaftar</h2>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Warung</th>
+            <th>Kota</th>
+            <th>Makanan</th>
+            <th>WhatsApp</th>
+            <th>Status</th>
+            <th>Tindakan</th>
+          </tr>
+        </thead>
+        <tbody id="admin-sellers"></tbody>
+      </table>
+    </div>
+
+    <h2>Daftar tunggu</h2>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr><th>Email</th><th>Kota</th><th>Waktu</th></tr>
+        </thead>
+        <tbody id="admin-waitlist"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
