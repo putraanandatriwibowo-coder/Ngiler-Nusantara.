@@ -1,0 +1,14 @@
+# Supabase setup (English UI names)
+
+1. In Supabase SQL Editor, click **New query**.
+2. Open `SUPABASE-SCHEMA.sql` in Notepad, Ctrl+A, Ctrl+C.
+3. In the SQL Editor, Ctrl+A, Ctrl+V the entire updated file, then click **Run**.
+4. After it succeeds, run this separately with your admin Auth user UUID:
+
+```sql
+insert into public.admins(user_id) values ('YOUR-ADMIN-USER-UUID') on conflict do nothing;
+```
+
+Then publish the contents of this folder (keep `assets/` alongside `index.html`) to a new public GitHub repository, enable **Settings → Pages → Deploy from a branch → main → /(root)**, and add the Pages URL in Supabase **Authentication → URL Configuration** as Site URL and Redirect URL.
+
+Never put a Supabase service-role key into this static site. Only the publishable/anon key belongs in `assets/config.js`.
