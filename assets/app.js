@@ -112,23 +112,174 @@ async function sellerPanel() {
   document.querySelector("#logout")?.addEventListener("click",async()=>{await supabase.auth.signOut();location.href="penjual-masuk.html";});
 }
 
-async function adminPanel() {
-  const root=document.querySelector("#admin-panel"), loginBox=document.querySelector("#admin-login-box");if(!root)return;
-  const {data:{user}}=await supabase.auth.getUser();
-  if(!user){loginBox?.classList.remove("hidden");return;}
-  const {data:isAdmin,error}=await supabase.rpc("is_nn_admin");
-  if(error||!isAdmin){loginBox?.classList.remove("hidden");say(document.querySelector("#admin-message"),"Akun ini belum diberi hak admin.");return;}
-  loginBox?.classList.add("hidden");root.classList.remove("hidden");
-  const [sr,wr]=await Promise.all([supabase.from("sellers").select("*").order("created_at",{ascending:false}),supabase.from("waitlist").select("*").order("created_at",{ascending:false})]);
-  if(sr.error||wr.error)return say(document.querySelector("#admin-message"),(sr.error||wr.error).message);
-  document.querySelector("#admin-sellers").replaceChildren();
-  (sr.data||[]).forEach(s=>{
-    const tr=document.createElement("tr");[s.nama_usaha,s.kota,s.jenis_menu,s.whatsapp,s.status].forEach(v=>{const td=document.createElement("td");td.textContent=v||"";tr.appendChild(td);});
-    const td=document.createElement("td");["approved","rejected"].forEach(st=>{const b=document.createElement("button");b.className="small";b.textContent=st==="approved"?"Setujui":"Tolak";b.onclick=async()=>{const {error}=await supabase.from("sellers").update({status:st,approved_at:st==="approved"?new Date().toISOString():null}).eq("id",s.id);if(error)say(document.querySelector("#admin-message"),error.message);else location.reload();};td.appendChild(b);});tr.appendChild(td);document.querySelector("#admin-sellers").appendChild(tr);
+const STATUS_LABEL = { pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak" };
+
+async function setSellerStatus(sellerId, status, msgEl) {
+  const { error } = await supabase.from("sellers").update({
+    status,
+    approved_at: status === "approved" ? new Date().toISOString() : null
+  }).eq("id", sellerId);
+  if (error) {
+    say(msgEl, error.message);
+    return false;
+  }
+  say(msgEl, status === "approved" ? "Warung disetujui dan sekarang tampil di beranda." : "Warung ditolak.", true);
+  return true;
+}
+
+function renderAdminWaitlist(rows) {
+  const body = document.querySelector("#admin-waitlist");
+  if (!body) return;
+  body.replaceChildren();
+  (rows || []).forEach(w => {
+    const tr = document.createElement("tr");
+    [w.email, w.kota, w.created_at ? new Date(w.created_at).toLocaleString("id-ID") : ""].forEach(v => {
+      const td = document.createElement("td");
+      td.textContent = v || "";
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
   });
-  document.querySelector("#admin-waitlist").replaceChildren();
-  (wr.data||[]).forEach(w=>{const tr=document.createElement("tr");[w.email,w.kota,w.created_at].forEach(v=>{const td=document.createElement("td");td.textContent=v||"";tr.appendChild(td);});document.querySelector("#admin-waitlist").appendChild(tr);});
-  document.querySelector("#admin-logout")?.addEventListener("click",async()=>{await supabase.auth.signOut();location.reload();});
+}
+
+function renderPendingCards(sellers, msgEl, onDone) {
+  const wrap = document.querySelector("#pending-cards");
+  const empty = document.querySelector("#pending-empty");
+  const count = document.querySelector("#pending-count");
+  if (!wrap) return;
+  const pending = (sellers || []).filter(s => s.status === "pending");
+  wrap.replaceChildren();
+  if (count) count.textContent = pending.length ? `${pending.length} warung menunggu konfirmasi Anda` : "Tidak ada warung menunggu";
+  if (empty) empty.classList.toggle("hidden", pending.length > 0);
+  pending.forEach(s => {
+    const card = document.createElement("article");
+    card.className = "card";
+    const h = document.createElement("h3");
+    h.textContent = s.nama_usaha || "(tanpa nama)";
+    const meta = document.createElement("p");
+    meta.textContent = [s.kota, s.jenis_menu, s.nama_pemilik].filter(Boolean).join(" · ");
+    const lok = document.createElement("p");
+    lok.textContent = s.lokasi || "";
+    const desc = document.createElement("p");
+    desc.textContent = s.deskripsi || "";
+    const wa = document.createElement("p");
+    wa.textContent = "WhatsApp: " + (s.whatsapp || "—");
+    const actions = document.createElement("p");
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "btn primary";
+    ok.textContent = "Setujui warung";
+    ok.onclick = async () => {
+      ok.disabled = true;
+      if (await setSellerStatus(s.id, "approved", msgEl)) onDone();
+      else ok.disabled = false;
+    };
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "btn secondary";
+    no.textContent = "Tolak";
+    no.onclick = async () => {
+      if (!confirm(`Tolak pendaftaran "${s.nama_usaha}"?`)) return;
+      no.disabled = true;
+      if (await setSellerStatus(s.id, "rejected", msgEl)) onDone();
+      else no.disabled = false;
+    };
+    actions.append(ok, " ", no);
+    card.append(h, meta, lok, desc, wa, actions);
+    wrap.appendChild(card);
+  });
+}
+
+function renderAdminSellerTable(sellers, msgEl, onDone) {
+  const body = document.querySelector("#admin-sellers");
+  if (!body) return;
+  body.replaceChildren();
+  (sellers || []).forEach(s => {
+    const tr = document.createElement("tr");
+    [s.nama_usaha, s.kota, s.jenis_menu, s.whatsapp, STATUS_LABEL[s.status] || s.status].forEach(v => {
+      const td = document.createElement("td");
+      td.textContent = v || "";
+      tr.appendChild(td);
+    });
+    const td = document.createElement("td");
+    if (s.status === "pending") {
+      const ok = document.createElement("button");
+      ok.className = "small";
+      ok.textContent = "Setujui";
+      ok.onclick = async () => { if (await setSellerStatus(s.id, "approved", msgEl)) onDone(); };
+      const no = document.createElement("button");
+      no.className = "small";
+      no.style.background = "#666";
+      no.textContent = "Tolak";
+      no.onclick = async () => { if (await setSellerStatus(s.id, "rejected", msgEl)) onDone(); };
+      td.append(ok, " ", no);
+    } else if (s.status === "approved") {
+      const undo = document.createElement("button");
+      undo.className = "small";
+      undo.style.background = "#666";
+      undo.textContent = "Cabut tayang";
+      undo.onclick = async () => { if (await setSellerStatus(s.id, "rejected", msgEl)) onDone(); };
+      td.appendChild(undo);
+    } else {
+      const again = document.createElement("button");
+      again.className = "small";
+      again.textContent = "Setujui";
+      again.onclick = async () => { if (await setSellerStatus(s.id, "approved", msgEl)) onDone(); };
+      td.appendChild(again);
+    }
+    tr.appendChild(td);
+    body.appendChild(tr);
+  });
+}
+
+async function loadAdminData() {
+  const msgEl = document.querySelector("#admin-message");
+  const [sr, wr] = await Promise.all([
+    supabase.from("sellers").select("*").order("created_at", { ascending: false }),
+    supabase.from("waitlist").select("*").order("created_at", { ascending: false })
+  ]);
+  if (sr.error || wr.error) {
+    say(msgEl, (sr.error || wr.error).message);
+    return;
+  }
+  const refresh = () => loadAdminData();
+  renderPendingCards(sr.data, msgEl, refresh);
+  renderAdminSellerTable(sr.data, msgEl, refresh);
+  renderAdminWaitlist(wr.data);
+}
+
+async function adminPanel() {
+  const root = document.querySelector("#admin-panel");
+  const loginBox = document.querySelector("#admin-login-box");
+  if (!root) return;
+  const msgEl = document.querySelector("#admin-message");
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    loginBox?.classList.remove("hidden");
+    return;
+  }
+  const { data: isAdmin, error } = await supabase.rpc("is_nn_admin");
+  if (error || !isAdmin) {
+    loginBox?.classList.remove("hidden");
+    say(msgEl, "Akun ini belum diberi hak admin.");
+    return;
+  }
+  loginBox?.classList.add("hidden");
+  root.classList.remove("hidden");
+  await loadAdminData();
+  const refreshBtn = document.querySelector("#admin-refresh");
+  if (refreshBtn && !refreshBtn.dataset.bound) {
+    refreshBtn.dataset.bound = "1";
+    refreshBtn.addEventListener("click", loadAdminData);
+  }
+  const logoutBtn = document.querySelector("#admin-logout");
+  if (logoutBtn && !logoutBtn.dataset.bound) {
+    logoutBtn.dataset.bound = "1";
+    logoutBtn.addEventListener("click", async () => {
+      await supabase.auth.signOut();
+      location.reload();
+    });
+  }
 }
 async function adminLogin(){
  const form=document.querySelector("#admin-login");if(!form)return;const msg=document.querySelector("#admin-message");
