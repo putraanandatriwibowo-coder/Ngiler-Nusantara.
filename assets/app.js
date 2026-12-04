@@ -52,24 +52,71 @@ async function loadSellers() {
   } catch (err) { status.textContent="Daftar warung belum dapat dimuat. Periksa koneksi dan aturan database."; console.error(err); }
 }
 
+function sellerPayloadFromForm(fd) {
+  const payload = {};
+  ["nama_usaha", "nama_pemilik", "kota", "jenis_menu", "harga_kisaran", "jam_jual", "lokasi", "deskripsi"].forEach((k) => {
+    payload[k] = String(fd.get(k) || "").trim();
+  });
+  payload.whatsapp = String(fd.get("whatsapp") || "").replace(/\D/g, "");
+  return payload;
+}
+
 async function registerSeller() {
-  const form=document.querySelector("#seller-form"); if(!form)return;
-  const msg=document.querySelector("#seller-message");
-  form.addEventListener("submit",async event=>{
-    event.preventDefault(); const fd=new FormData(form), email=String(fd.get("email")||"").trim().toLowerCase();
-    const password=String(fd.get("password")||""), password2=String(fd.get("password2")||"");
-    if(password!==password2)return say(msg,"Kata sandi tidak sama.");
-    if(password.length<10||!/[A-Za-z]/.test(password)||!/[0-9]/.test(password))return say(msg,"Kata sandi minimal 10 karakter dan harus berisi huruf serta angka.");
-    const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:new URL("auth-callback.html",location.href).href}});
-    if(error)return say(msg,error.message);
-    if(data.session){
-      sessionStorage.setItem("nn_pending_seller",JSON.stringify(Object.fromEntries(fd.entries())));
-      location.href="penjual-panel.html?buat-profil=1";
-    } else {
-      sessionStorage.setItem("nn_pending_seller",JSON.stringify(Object.fromEntries(fd.entries())));
-      say(msg,"Akun dibuat. Buka tautan konfirmasi di email Anda, kemudian masuk kembali untuk mengirim profil warung.",true);
-      form.reset();
+  const form = document.querySelector("#seller-form");
+  if (!form) return;
+  const msg = document.querySelector("#seller-message");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fd = new FormData(form);
+    const email = String(fd.get("email") || "").trim().toLowerCase();
+    const password = String(fd.get("password") || "");
+    const password2 = String(fd.get("password2") || "");
+    if (password !== password2) return say(msg, "Kata sandi tidak sama.");
+    if (password.length < 10 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return say(msg, "Kata sandi minimal 10 karakter dan harus berisi huruf serta angka.");
     }
+    const payload = sellerPayloadFromForm(fd);
+    if (!payload.nama_usaha || !payload.kota || !payload.jenis_menu || !payload.lokasi || payload.whatsapp.length < 9) {
+      return say(msg, "Lengkapi nama warung, kota, makanan, lokasi, dan WhatsApp minimal 9 angka.");
+    }
+
+    let { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      const dup = /already|registered|exists|duplicate/i.test(error.message);
+      if (dup) return say(msg, "Email ini sudah terdaftar. Buka halaman masuk pemilik untuk melanjutkan.");
+      return say(msg, error.message);
+    }
+
+    let user = data.user;
+    if (!data.session) {
+      const signIn = await supabase.auth.signInWithPassword({ email, password });
+      if (signIn.error) {
+        return say(
+          msg,
+          "Akun dibuat tetapi belum bisa menyimpan warung. Di Supabase matikan Confirm email (Authentication → Providers → Email), lalu daftar lagi dengan email baru atau hubungi admin."
+        );
+      }
+      user = signIn.data.user;
+    }
+    if (!user) return say(msg, "Gagal masuk setelah daftar. Coba lagi atau hubungi admin.");
+
+    payload.owner_id = user.id;
+    payload.status = "pending";
+    const result = await supabase.from("sellers").insert(payload);
+    if (result.error) {
+      if (result.error.code === "23505") {
+        return say(msg, "Warung untuk email ini sudah terdaftar. Gunakan halaman masuk pemilik.");
+      }
+      return say(msg, result.error.message);
+    }
+
+    sessionStorage.removeItem("nn_pending_seller");
+    say(
+      msg,
+      "Warung terkirim dan menunggu persetujuan admin di situs. Tidak perlu cek email. Anda akan diarahkan ke panel pemilik.",
+      true
+    );
+    setTimeout(() => { location.href = "penjual-panel.html"; }, 1200);
   });
 }
 
